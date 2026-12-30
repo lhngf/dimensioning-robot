@@ -1,0 +1,1202 @@
+#pragma region VEXcode Generated Robot Configuration
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdbool.h>
+#include <math.h>
+#include <string.h>
+
+
+#include "vex.h"
+
+using namespace vex;
+
+brain Brain;
+
+
+#define waitUntil(condition)                                                   \
+  do {                                                                         \
+    wait(5, msec);                                                             \
+  } while (!(condition))
+
+#define repeat(iterations)                                                     \
+  for (int iterator = 0; iterator < iterations; iterator++)
+
+
+inertial BrainInertial = inertial();
+distance DistanceSens = distance(PORT8);
+optical OpticalSens = optical(PORT2);
+motor MotorGroupVMotorA = motor(PORT1, false);
+motor MotorGroupVMotorB = motor(PORT6, true);
+motor_group MotorGroupV = motor_group(MotorGroupVMotorA, MotorGroupVMotorB);
+
+motor MotorH = motor(PORT4, true);
+touchled TouchLED = touchled(PORT5);
+motor MotorTable = motor(PORT3, false);
+
+
+void initializeRandomSeed(){
+  wait(100,msec);
+  double xAxis = BrainInertial.acceleration(xaxis) * 1000;
+  double yAxis = BrainInertial.acceleration(yaxis) * 1000;
+  double zAxis = BrainInertial.acceleration(zaxis) * 1000;
+  int seed = int(
+    xAxis + yAxis + zAxis
+  );
+  srand(seed);
+}
+
+const char* convertColorToString(color col) {
+  if (col == colorType::red) return "red";
+  else if (col == colorType::green) return "green";
+  else if (col == colorType::blue) return "blue";
+  else if (col == colorType::white) return "white";
+  else if (col == colorType::yellow) return "yellow";
+  else if (col == colorType::orange) return "orange";
+  else if (col == colorType::purple) return "purple";
+  else if (col == colorType::cyan) return "cyan";
+  else if (col == colorType::black) return "black";
+  else if (col == colorType::transparent) return "transparent";
+  else if (col == colorType::red_violet) return "red_violet";
+  else if (col == colorType::violet) return "violet";
+  else if (col == colorType::blue_violet) return "blue_violet";
+  else if (col == colorType::blue_green) return "blue_green";
+  else if (col == colorType::yellow_green) return "yellow_green";
+  else if (col == colorType::yellow_orange) return "yellow_orange";
+  else if (col == colorType::red_orange) return "red_orange";
+  else if (col == colorType::none) return "none";
+  else return "unknown";
+}
+
+
+const char* convertColorToString(colorType col) {
+  if (col == colorType::red) return "red";
+  else if (col == colorType::green) return "green";
+  else if (col == colorType::blue) return "blue";
+  else if (col == colorType::white) return "white";
+  else if (col == colorType::yellow) return "yellow";
+  else if (col == colorType::orange) return "orange";
+  else if (col == colorType::purple) return "purple";
+  else if (col == colorType::cyan) return "cyan";
+  else if (col == colorType::black) return "black";
+  else if (col == colorType::transparent) return "transparent";
+  else if (col == colorType::red_violet) return "red_violet";
+  else if (col == colorType::violet) return "violet";
+  else if (col == colorType::blue_violet) return "blue_violet";
+  else if (col == colorType::blue_green) return "blue_green";
+  else if (col == colorType::yellow_green) return "yellow_green";
+  else if (col == colorType::yellow_orange) return "yellow_orange";
+  else if (col == colorType::red_orange) return "red_orange";
+  else if (col == colorType::none) return "none";
+  else return "unknown";
+}
+
+
+void vexcodeInit() {
+  initializeRandomSeed();
+}
+
+#pragma endregion VEXcode Generated Robot Configuration
+
+#include "iq_cpp.h"
+
+using namespace vex;
+
+
+const double H_SIGN = -1;
+const double V_SIGN = 1;
+const double HOME_SPEED_PCT = 20;
+const double HOME_TORQUE_H = 20;
+const double HOME_TORQUE_V=30;
+const double NORMAL_TORQUE_H = 25;
+const double NORMAL_TORQUE_V = 50;
+const double H_MAX_TRAVEL_DEG=2450;
+const double V_MAX_TRAVEL_DEG = 1260;
+const double TABLE_TURN_SPEED_PCT=15;
+
+const double TABLE_MOTOR_DEG_PER_TURN = 1072;
+const double TABLE_SPEED_PCT=20;
+const int TABLE_SETTLE_MS = 300;
+
+const double WIDTH_SCAN_V_MM = 20;
+const double WIDTH_SCAN_START_MM = 0;
+const double WIDTH_SCAN_END_MM = 200;
+
+const double HEIGHT_SCAN_START_MM = WIDTH_SCAN_V_MM;
+const double HEIGHT_SCAN_END_MM = 100;
+
+
+const double MOVE_SPEED_PCT = 40;
+const double SCAN_SPEED_PCT = 20;
+const double STEP_SPEED_PCT = 15;
+
+const double STEP_RANGE_MM = 5;
+const double STEP_SIZE_MM=0.5; 
+const int SETTLE_MS = 150;
+const int READS_PER_STOP = 5;
+const double BACKLASH_MM = 3;
+
+const double MM_PER_DEG_H = 12 * 75.0 / 23.0 / 360.0;
+const double MM_PER_DEG_V = 0.12571;
+const double MOTOR_MAX_DEG_PER_SEC = 713;
+
+
+void showTwoLines(const char* line1, const char* line2) {
+  Brain.Screen.clearScreen();
+  Brain.Screen.setCursor(1, 1);
+  Brain.Screen.print("%s", line1);
+  Brain.Screen.setCursor(2,1);
+  Brain.Screen.print("%s", line2);
+}
+void waitForTap() { 
+  while(!TouchLED.pressing()) {  
+    wait(20, msec);
+  }
+  while (TouchLED.pressing()) {
+    wait(20, msec);
+  }
+  TouchLED.setColor(colorType::none);
+}
+class StallDetector {
+public:
+  void start(double startPosDeg, double speedPct) {
+    double expectedDegPerSec  = speedPct / 100.0 * MOTOR_MAX_DEG_PER_SEC;
+    minMoveDeg = fmax(3, 0.25*expectedDegPerSec*CHECK_EVERY_MS / 1000.0);
+    lastCheckPos = startPosDeg;
+    lastCheckMs = 0;
+    clock.clear() ;
+  }
+
+  double msSinceStart() {
+    return clock.time(msec);
+  }
+
+  bool isStalled(double posDeg) {
+    double now = msSinceStart();
+    if (now < 300) {
+      lastCheckPos = posDeg;
+      lastCheckMs=now;
+      return false;
+    }
+
+    if(now - lastCheckMs < CHECK_EVERY_MS) {
+      return false;
+    }
+
+    bool stuck = fabs(posDeg - lastCheckPos) < minMoveDeg;
+    lastCheckPos = posDeg;
+    lastCheckMs = now;
+    return stuck;
+  }
+
+private:
+  static const int CHECK_EVERY_MS = 200;
+  timer clock;
+  double lastCheckPos;
+  double lastCheckMs;
+  double minMoveDeg;
+};
+
+double getAxisMm(char axis)
+{
+  if (axis == 'V') {
+    return MotorGroupV.position(degrees) * V_SIGN * MM_PER_DEG_V;
+  }
+  return MotorH.position(degrees) * H_SIGN * MM_PER_DEG_H; 
+}
+
+template <typename M>
+bool moveMotorToDeg(M &m, double targetDeg,double speedPct) {
+  const double DONE_TOL_DEG = 3;
+   const double NEAR_DEG = 15;
+  const double SLOW_DEG = 30;
+  const double MIN_SPEED_PCT = 5;
+
+  double startDeg = m.position(degrees);
+  double degPerSec = speedPct / 100.0 * MOTOR_MAX_DEG_PER_SEC;
+  double timeoutMs = fabs(targetDeg - startDeg) / degPerSec * 1000.0*3 + 1500;
+
+  StallDetector stall;
+  stall.start(startDeg, speedPct);
+
+  bool done = false;
+  bool ok = false;
+  while (!done) {
+    double pos = m.position(degrees);
+    double degLeft = fabs(targetDeg - pos); 
+
+    if (degLeft <= DONE_TOL_DEG) {
+      ok = true;
+      done = true;
+    } else if (stall.msSinceStart() > timeoutMs) {
+      ok = degLeft <= NEAR_DEG;
+      done = true;  
+    } else if (degLeft>NEAR_DEG && stall.isStalled(pos)) {
+      ok = false;
+      done = true;
+    } else {  
+      double speed = speedPct;
+      if (degLeft < SLOW_DEG) {
+        speed=fmax(MIN_SPEED_PCT, speedPct * degLeft / SLOW_DEG);
+      }
+      if (targetDeg > pos) { 
+        m.spin(forward,speed,percent);
+      } else {
+         m.spin(reverse, speed, percent);
+      }
+      wait(10, msec);
+    }
+  }
+  m.stop();
+  return ok;
+}
+bool moveAxisToMm(char axis, double mm, double speedPct = MOVE_SPEED_PCT) {
+  if(axis == 'V') {
+    return moveMotorToDeg(MotorGroupV, mm/MM_PER_DEG_V * V_SIGN,speedPct);
+  }
+  return moveMotorToDeg(MotorH,mm / MM_PER_DEG_H * H_SIGN, speedPct);
+}
+template <typename M>
+bool driveUntilStall(M &m, double awaySign, double maxTravelDeg,double &stallPosDeg) {
+  double degPerSec = HOME_SPEED_PCT / 100.0 * MOTOR_MAX_DEG_PER_SEC;
+  double timeoutMs = maxTravelDeg / degPerSec*1000.0*3 + 2000;	
+
+  double startDeg = m.position(degrees);
+  StallDetector stall;
+  stall.start(startDeg,HOME_SPEED_PCT);
+  if (awaySign > 0) {
+    m.spin(reverse, HOME_SPEED_PCT,percent);
+  }else{
+    m.spin(forward, HOME_SPEED_PCT,percent);
+  }
+
+  bool done = false;
+  bool hitEnd = false;
+  while (!done) {
+    wait(20, msec);
+    double pos = m.position(degrees);
+
+    if (fabs(pos-startDeg) > maxTravelDeg){
+      printf("went too far, no end stop found\n");
+      done = true;
+    } else if (stall.msSinceStart() > timeoutMs)
+    {
+      printf("timed out looking for the end stop\n");
+      done = true;
+     } else if(stall.isStalled(pos)){
+      stallPosDeg = pos;
+      hitEnd = true;
+      done = true;
+    }
+  }
+  m.stop();	
+  return hitEnd;
+}
+
+template <typename M>
+bool homeOneAxis(M &m, const char* name, double awaySign, double maxTravelDeg,
+                 double homeTorque, double normalTorque) {
+  const double BACKOFF_DEG = 20;
+  const double SAME_SPOT_DEG = 10;
+  const int MAX_TOUCHES = 3; 
+
+  m.setMaxTorque(homeTorque, percent);
+  bool ok = false;
+  double lastTouchDeg =  0;
+  bool hasLastTouch = false;
+
+  bool done = false;	
+  for(int touch = 1;touch <= MAX_TOUCHES && !done;touch++) {
+    double touchDeg;
+    if (!driveUntilStall(m, awaySign, maxTravelDeg, touchDeg)) {
+      done = true;
+    } else{ 
+      printf("%s touch %d at %.0f deg\n", name, touch, touchDeg);
+
+      if(hasLastTouch && fabs(touchDeg - lastTouchDeg) <= SAME_SPOT_DEG) {
+        ok = true;
+        done = true ;
+      }else{ 
+        lastTouchDeg = touchDeg;
+        hasLastTouch = true;
+
+        if(!moveMotorToDeg(m, touchDeg + awaySign * BACKOFF_DEG * 2, HOME_SPEED_PCT))
+        {
+          printf("%s couldn't back away from the end stop\n",name);
+          done = true;
+        }
+      }
+    }
+   }
+
+  if (ok) {
+    ok = moveMotorToDeg(m, m.position(degrees) + awaySign * BACKOFF_DEG, HOME_SPEED_PCT);
+    if (ok) {
+      m.setPosition(0, degrees);
+    }
+  }
+  m.setMaxTorque(normalTorque, percent);
+  printf("%s home: %s\n", name, ok ? "OK" : "FAILED") ;
+  return ok;
+}	
+
+
+void setTableZeroByHand() {
+  showTwoLines("Set table to 0", "Tap LED = done");
+  Brain.Screen.setCursor(3, 1);
+  Brain.Screen.print("L/R = turn table");
+  MotorTable.setStopping(coast);
+  MotorTable.stop();
+  TouchLED.setColor(white);
+
+  while (!TouchLED.pressing()){
+    if (Brain.buttonRight.pressing()) {
+      MotorTable.spin(forward, TABLE_TURN_SPEED_PCT, percent);
+    }
+    else if (Brain.buttonLeft.pressing()) {
+      MotorTable.spin(reverse, TABLE_TURN_SPEED_PCT, percent);
+    } else {
+      MotorTable.stop();
+    }
+    wait(20, msec);
+  }
+  MotorTable.stop();
+  while(TouchLED.pressing()) {
+    wait(20, msec) ;
+  }
+  TouchLED.setColor(colorType::none);
+
+  MotorTable.setStopping(hold);
+  MotorTable.stop();
+  MotorTable.setPosition(0, degrees);
+}
+
+bool homeEverything()
+{
+  showTwoLines("Homing V...", "");
+  if (!homeOneAxis(MotorGroupV, "V",V_SIGN, V_MAX_TRAVEL_DEG, HOME_TORQUE_V, NORMAL_TORQUE_V)){
+    showTwoLines("V home failed", "");
+    return false;
+  }
+
+  showTwoLines("Homing H...", "");
+  if (!homeOneAxis(MotorH, "H", H_SIGN, H_MAX_TRAVEL_DEG, HOME_TORQUE_H, NORMAL_TORQUE_H)) {
+    showTwoLines("H home failed", "");
+    return false;
+  } 
+
+  setTableZeroByHand();
+  showTwoLines("Home OK", "");
+  return true;
+}
+
+
+const int NUM_SENSORS  = 3;
+enum { SENSOR_DIST, SENSOR_BRIGHT, SENSOR_HUE };
+const char* const SENSOR_NAME[NUM_SENSORS] = { "dist", "bright", "hue" };
+
+const double SENSOR_MIN_CHANGE[NUM_SENSORS] = { 117, 3, 8 };
+
+const double SENSOR_HEIGHT_OFFSET_MM[NUM_SENSORS] = { -31.3, 10.4, 0 };
+const bool SENSOR_USE_FOR_HEIGHT[NUM_SENSORS] = { true, true, false };
+
+void readAllSensors(float* readings) {
+  const double NOTHING_SEEN_MM = 600;
+  const double MIN_BRIGHT_FOR_HUE = 5;
+
+  if(DistanceSens.isObjectDetected()) {
+    readings[SENSOR_DIST] = fmin(DistanceSens.objectDistance(mm), NOTHING_SEEN_MM);
+  }  else {
+    readings[SENSOR_DIST] = NOTHING_SEEN_MM;
+  }
+
+  double bright = OpticalSens.brightness();
+  readings[SENSOR_BRIGHT]= bright;
+  readings[SENSOR_HUE] = (bright >= MIN_BRIGHT_FOR_HUE) ? OpticalSens.hue() : -1;
+}
+
+double sensorDifference(int sensor, double a, double b) {
+  if (sensor != SENSOR_HUE)
+  {
+    return fabs(a - b);
+  }
+  if(a < 0 || b < 0) {
+    return -1;
+  }
+  double d = fabs(a - b);
+  if(d > 180) {
+    d = 360 - d;
+  }
+  return d;
+}
+
+double median(const float* values,int n)
+{
+  float sorted[32];
+  if(n > 32)
+  {
+    n = 32;
+  }
+  if(n <= 0) {
+    return 0;
+  }
+ for (int i = 0; i < n; i++) {
+    float x = values[i];
+    int j = i - 1;
+    while(j >= 0 && sorted[j] > x) {
+      sorted[j + 1] = sorted[j];
+      j--;
+    }
+    sorted[j + 1] = x;
+  }
+  if (n % 2 == 1) {
+    return sorted[n / 2];
+  }
+  return (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0;
+}
+double typicalReading(int sensor, const float* values, int n) {
+  if (sensor != SENSOR_HUE) {
+    return median(values, n);
+  }
+
+  const double RAD=3.14159265358979 / 180.0;
+  double sumX = 0, sumY=0;
+  for (int i= 0; i<n; i++) {
+    if (values[i] < 0) {
+      return -1;
+    }
+    sumX += cos(values[i] * RAD);
+    sumY += sin(values[i] * RAD);
+  }
+  double hue = atan2(sumY, sumX) / RAD;
+  if (hue < 0) {
+    hue += 360;
+  }
+  return hue;
+} 
+
+
+const int MAX_SCAN_SAMPLES = 1000;
+
+struct ScanData {
+  float posMm[MAX_SCAN_SAMPLES];  
+  float motorDeg[MAX_SCAN_SAMPLES];
+  float readings[NUM_SENSORS][MAX_SCAN_SAMPLES];
+  int count = 0;
+};
+
+template <typename M>
+bool driveAndRecord(ScanData &scan, M &m, char axis, double endMm) {
+  scan.count = 0;
+
+  double startDeg = m.position(degrees);
+  StallDetector stall;
+  stall.start(startDeg, SCAN_SPEED_PCT);
+  double awaySign = (axis == 'V') ? V_SIGN : H_SIGN;
+  if(awaySign > 0) {
+    m.spin(forward, SCAN_SPEED_PCT, percent);
+  } else {
+    m.spin(reverse, SCAN_SPEED_PCT, percent);
+  }
+
+  while (getAxisMm(axis) < endMm && scan.count < MAX_SCAN_SAMPLES) {
+    if (fabs(m.position(degrees) - startDeg) >= 3){ 
+      float r[NUM_SENSORS];
+      scan.posMm[scan.count] = getAxisMm(axis);
+      scan.motorDeg[scan.count]= m.position(degrees);
+      readAllSensors(r);
+      for (int s=0; s < NUM_SENSORS; s++) {
+        scan.readings[s][scan.count] = r[s];
+      }
+      scan.count++; 
+   }
+
+    if (stall.isStalled(m.position(degrees))) {
+      m.stop();
+      return false;
+    }
+    wait(20, msec);
+  }
+  m.stop();
+  return true;
+}
+
+void printScanCsv(ScanData &scan, const char* name){
+  printf("\nPROFILE %s (%d samples)  H now %.1f mm (%.0f deg), V now %.1f mm (%.0f deg)\n",
+         name, scan.count, getAxisMm('H'),MotorH.position(degrees), getAxisMm('V'), MotorGroupV.position(degrees)); 
+  printf("i,deg,pos_mm,dist_mm,bright,hue\n");
+ for (int i = 0;i < scan.count; i++){
+    printf("%d,%.0f,%.2f,%.0f,%.1f,%.0f\n", i, scan.motorDeg[i], scan.posMm[i],
+           scan.readings[SENSOR_DIST][i], scan.readings[SENSOR_BRIGHT][i], scan.readings[SENSOR_HUE][i]);
+    if(i % 20 == 19){
+      fflush (stdout);
+      wait(30, msec);
+    }
+  }
+  printf("END PROFILE\n");
+  fflush(stdout);
+}
+
+const int END_SAMPLES = 15;
+const int IN_A_ROW = 3;
+
+int findHalfwayCrossing(ScanData &scan, int sensor, int i,int dir, double from,double to)
+{
+  const float* v = scan.readings[sensor];
+  double half = sensorDifference(sensor, to, from)/2;
+  for (; i >= 0 && i < scan.count; i += dir){
+    bool past = true;
+    for (int k = 0; k < IN_A_ROW && past;k++) {
+      int j = i + k * dir;
+
+      if(j < 0 || j >= scan.count) {
+        return -1 ;
+      }
+      double d=sensorDifference(sensor, v[j], from);
+      if(d < 0 || d <= half) {
+        past = false;
+      }
+    }
+    if (past) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+bool findRoughEdges(ScanData &scan,int sensor, double &leftMm, double &rightMm,
+                    double &bgLeftOut, double &objLevelOut, double &bgRightOut, const char* &failReason){
+  int n = scan.count;
+  const float* v = scan.readings[sensor];
+  if (n < 2 * END_SAMPLES + IN_A_ROW) {
+    failReason = "short scan";
+
+    return false;
+  }
+  double bgLeft = typicalReading(sensor, v, END_SAMPLES);
+  double bgRight = typicalReading(sensor, v + n - END_SAMPLES, END_SAMPLES);
+  if (bgLeft < 0 || bgRight < 0) {
+    failReason = "too dark";
+    return false;
+  }
+
+  int first = -1;
+  for (int i = 0;i + IN_A_ROW<=n && first < 0; i++){
+    int k = 0;
+    while(k < IN_A_ROW && sensorDifference(sensor, v[i + k], bgLeft) > SENSOR_MIN_CHANGE[sensor]) {
+      k++;
+    }
+
+    if(k == IN_A_ROW) {	
+      first = i;
+    }
+  } 
+  int last = -1;
+  for(int i = n - IN_A_ROW;i >= 0 && last < 0; i--) {
+    int k = 0;
+    while (k < IN_A_ROW && sensorDifference(sensor, v[i + k], bgRight)>SENSOR_MIN_CHANGE[sensor])
+    {
+      k++;
+    }
+    if(k == IN_A_ROW) {
+      last = i + IN_A_ROW - 1;
+    }
+  }
+  if(first < 0 || last<=first)
+  {
+    failReason = "no object";
+    return false;
+  }
+  if(first < END_SAMPLES || last >= n - END_SAMPLES) {
+     failReason = "at scan end";
+    return false;
+  }
+
+  int count = last - first + 1;
+  if (count > 32) {
+    count = 32;
+  }
+  int start = (first + last) / 2 - count / 2;
+  double objLevel = typicalReading(sensor,v + start,count);
+  if(objLevel<0) {
+    failReason = "too dark";
+    return false;
+  }
+  if (sensorDifference(sensor, objLevel, bgLeft) <= SENSOR_MIN_CHANGE[sensor] ||
+      sensorDifference(sensor, objLevel, bgRight) <= SENSOR_MIN_CHANGE[sensor]) {
+    failReason = "weak object";
+    return false;
+  }
+
+  int l = findHalfwayCrossing(scan, sensor, 0, +1, bgLeft, objLevel);
+  int r  = findHalfwayCrossing(scan, sensor, n - 1, -1, bgRight, objLevel);
+  if (l < 1 || r<0 || r >= n - 1 || r <= l) {
+    failReason = "no crossing";
+    return false;
+  }
+  leftMm = (scan.posMm[l - 1] + scan.posMm[l]) / 2;
+  rightMm = (scan.posMm[r] + scan.posMm[r+1]) / 2;
+  if(rightMm - leftMm < 5){
+    failReason = "too narrow";
+    return false;
+   }
+  bgLeftOut = bgLeft;
+  objLevelOut = objLevel;  
+  bgRightOut = bgRight;
+  return true;
+}
+bool findRoughTop(ScanData &scan, int sensor, double &topMm,double &objLevelOut, double &bgLevelOut,
+                  const char* &failReason)
+                  {
+  int n = scan.count;
+  const float* v=scan.readings[sensor];
+  if (n < 2 * END_SAMPLES + IN_A_ROW) {
+    failReason = "short scan";
+    return false;
+  }
+  double objectLevel = typicalReading(sensor, v, END_SAMPLES);
+  double background = typicalReading (sensor, v + n - END_SAMPLES, END_SAMPLES);
+  if(objectLevel < 0 || background < 0) {
+    failReason = "too dark";
+    return false;
+  }
+  if (sensorDifference(sensor,objectLevel, background) <= SENSOR_MIN_CHANGE[sensor]) {
+    failReason = "no top found";	
+    return false;
+  }
+
+  int i = findHalfwayCrossing(scan, sensor,0,+1, objectLevel, background);
+  if (i < 1) {
+    failReason = "no top found";
+    return false;
+  }
+  if(i >= n - END_SAMPLES) {
+    failReason = "at scan end";
+    return false;
+  }
+
+  topMm = (scan.posMm[i - 1] + scan.posMm[i]) / 2;
+  objLevelOut = objectLevel; 
+  bgLevelOut = background;
+  return true;
+}
+bool stepAndRead(ScanData &scan, char axis, double fromMm, double toMm) {
+  scan.count = 0;
+  if (!moveAxisToMm(axis, fromMm - BACKLASH_MM)) {
+    return false;
+  }
+
+  for (double target = fromMm;target <= toMm + 0.001 && scan.count < MAX_SCAN_SAMPLES;target += STEP_SIZE_MM) {
+    if(!moveAxisToMm(axis, target, STEP_SPEED_PCT)) {
+      return false;
+    } 
+    wait(SETTLE_MS, msec);
+
+    float reads[NUM_SENSORS][READS_PER_STOP];
+    for (int k = 0; k < READS_PER_STOP; k++) {
+      if (k > 0) {
+        wait(40, msec);
+      }
+      float r[NUM_SENSORS];
+      readAllSensors(r);
+      for (int s = 0; s < NUM_SENSORS; s++)
+      {
+        reads[s][k] = r[s];
+      }
+
+    }
+
+    scan.posMm[scan.count] = getAxisMm(axis);
+    if (axis == 'V') {
+      scan.motorDeg[scan.count] = MotorGroupV.position(degrees);
+    }  else {
+      scan.motorDeg[scan.count] = MotorH.position(degrees);
+    }
+    for (int s = 0; s < NUM_SENSORS; s++){
+      scan.readings[s][scan.count] = typicalReading(s, reads[s],READS_PER_STOP);
+    }
+     scan.count++;
+  }
+  return true;
+}
+
+bool findExactEdge(ScanData &steps, int sensor, double before, double after, double &edgeMm,
+                   const char* &failReason) {
+  int n = steps.count;
+  const float* v= steps.readings[sensor];
+  if (n < 4)
+  {
+    failReason = "window small";
+    return false;
+  }
+  for (int i = 0;i < n; i++){
+    if(v[i] < 0){
+      failReason = "too dark";
+      return false;
+    }
+
+  }
+
+  double change = sensorDifference(sensor, after, before);
+  if(change < SENSOR_MIN_CHANGE[sensor]) {
+    failReason = "no step";
+    return false;
+  }
+  double half = change / 2;
+  if (sensorDifference(sensor, v[0], before) > half) {
+    failReason = "window late";
+    return false;
+  }
+
+  bool found = false;
+  for(int i = 1; i + 2 <= n && !found;i++){
+    bool pastHalf = sensorDifference(sensor, v[i], before) > half &&
+                    sensorDifference (sensor, v[i+1], before) > half;
+    if (pastHalf) {
+      double a = sensorDifference(sensor, v[i - 1], before);
+      double b = sensorDifference(sensor, v[i], before);  
+      double fraction = 0.5;	
+      if(b != a) {
+        fraction = (half - a) / (b-a);
+      }
+      if (fraction < 0) {
+         fraction = 0;
+      }
+
+      if (fraction > 1) {
+        fraction = 1;
+      }
+      edgeMm = steps.posMm[i - 1] + fraction * (steps.posMm[i] - steps.posMm[i - 1]) ;
+      found = true;
+    }
+  }
+  if(!found) {
+    failReason = "no crossing";
+  }
+  return found;
+}
+
+
+struct SensorWidth {
+  bool foundRough = false;
+  double roughLeft= 0, roughRight = 0;
+  double bgLeft = 0, objLevel = 0, bgRight = 0;
+  bool ok=false;
+  double left = 0, right = 0;
+  double width = 0;
+  const char* failReason = "";
+};
+
+struct WidthResult {
+  bool ok = false;
+  bool jammed = false;
+  double width = 0;
+  double center = 0;
+  int sensorsUsed = 0;
+  const char* failReason = "";
+ SensorWidth sensor[NUM_SENSORS];
+};
+
+bool refineWidthEdge(ScanData &scan, WidthResult &result,bool isLeft,double minMm, double maxMm) {
+  double from = 1e9, to = -1e9;
+  for(int s = 0; s < NUM_SENSORS; s++)
+  {
+    if (result.sensor[s].foundRough) {
+      double rough = isLeft ? result.sensor[s].roughLeft : result.sensor[s].roughRight;
+      from = fmin(from, rough - STEP_RANGE_MM);
+      to = fmax(to, rough + STEP_RANGE_MM);
+    }
+  }
+  from = fmax(from,minMm);
+  to = fmin(to, maxMm);
+
+  const char* name = isLeft ? "edge1" : "edge2";
+  if (!stepAndRead(scan, 'H', from, to)) {
+    result.jammed=true;
+    result.failReason = "H jammed refining";
+    return false;
+  }
+  printScanCsv(scan, name);
+
+  for (int s = 0; s < NUM_SENSORS; s++) {
+    SensorWidth &sw = result.sensor[s];
+    if(sw.ok){
+      
+      double edge ;
+      double before=isLeft ? sw.bgLeft : sw.objLevel;
+      double after = isLeft ? sw.objLevel : sw.bgRight;
+      if (findExactEdge(scan,s,before, after, edge, sw.failReason)) {
+        if (isLeft) {
+          sw.left = edge;
+        } else {
+          sw.right = edge;
+           sw.width = sw.right - sw.left;
+        }
+        printf("%s %-6s %.2f mm\n", name, SENSOR_NAME[s], edge);
+       }
+       else {
+        sw.ok = false;
+        printf("%s %-6s FAIL: %s\n", name,SENSOR_NAME[s], sw.failReason);
+      }
+    }  
+  }
+  return true;
+}
+WidthResult measureWidth(ScanData &scan, const char* name) {
+  WidthResult result;
+
+  scan.count = 0;
+  if (!moveAxisToMm('V', WIDTH_SCAN_V_MM)) {
+    result.jammed=true;
+    result.failReason = "moving V to scan height";
+  } else if (!moveAxisToMm('H', WIDTH_SCAN_START_MM)) {
+
+    result.jammed = true;
+    result.failReason = "moving H to scan start";
+  } else if (!driveAndRecord(scan, MotorH, 'H', WIDTH_SCAN_END_MM)) {
+    result.jammed = true;
+    result.failReason = "H stalled during the scan";
+  }
+  printScanCsv(scan, name);
+  if (result.jammed) {
+    printf("SCAN: JAMMED while %s\n", result.failReason); 
+    return result;
+  }
+
+  double leftLimit = 1e9, rightLimit = -1e9;
+  bool anySensorSawIt = false;
+  printf("COARSE:\n");
+
+  for (int s= 0;s < NUM_SENSORS; s++)
+  {
+    SensorWidth &sw=result.sensor[s];
+    sw.foundRough=findRoughEdges(scan, s, sw.roughLeft, sw.roughRight,
+                                   sw.bgLeft, sw.objLevel, sw.bgRight, sw.failReason);
+    sw.ok = sw.foundRough;
+    if(!sw.foundRough)
+    {
+      printf("  %-6s FAIL: %s\n", SENSOR_NAME[s], sw.failReason);
+    } else{
+      anySensorSawIt = true;
+      double middle = (sw.roughLeft + sw.roughRight) / 2;
+      leftLimit = fmin(leftLimit, middle);
+      rightLimit=fmax(rightLimit, middle);
+      printf("  %-6s %.1f to %.1f mm, width %.1f\n", SENSOR_NAME[s], sw.roughLeft,sw.roughRight,  
+             sw.roughRight - sw.roughLeft);
+    }
+  }
+  if (!anySensorSawIt) {
+    result.failReason = "no object";
+    printf("SCAN: no sensor found the object\n");  
+    return result;
+  }  
+
+
+  showTwoLines("Edge 1...", "");
+  if(!refineWidthEdge (scan, result, true, WIDTH_SCAN_START_MM + 3, leftLimit)) {
+    return result;
+  }
+  showTwoLines("Edge 2...", "");
+  if (!refineWidthEdge(scan, result, false, rightLimit,WIDTH_SCAN_END_MM)) {
+    return result;
+  }
+
+  float widths[NUM_SENSORS];
+  for (int s = 0;s < NUM_SENSORS; s++){
+    if (s !=  SENSOR_DIST && result.sensor[s].ok) {
+      widths[result.sensorsUsed++] = result.sensor[s].width;
+    }
+  }
+  if (result.sensorsUsed==0 && result.sensor[SENSOR_DIST].ok) {
+     widths[result.sensorsUsed++]  = result.sensor[SENSOR_DIST].width;
+    printf("SCAN: only the distance sensor worked, width is NOT accurate\n");
+  }
+  if (result.sensorsUsed == 0)
+  {
+    result.failReason = "refine failed";  
+    printf("SCAN: refining failed for every sensor\n");
+    return result;
+  }
+  result.width =  median(widths, result.sensorsUsed); 
+  bool centerFound = false;
+  for(int s = 0; s < NUM_SENSORS && !centerFound;s++){
+    if(result.sensor[s].ok) {
+      result.center = (result.sensor[s].left + result.sensor[s].right)/2;
+      centerFound = true;
+    }
+  }
+   result.ok = true;
+
+  printf("RESULT:\n");
+  for(int s = 0; s<NUM_SENSORS;s++) {
+    SensorWidth &sw = result.sensor[s];
+    if(sw.ok) {
+      printf("  %-6s %.2f to %.2f mm, width %.2f (coarse %.1f)\n", 
+                      SENSOR_NAME[s], sw.left, sw.right, sw.width, sw.roughRight - sw.roughLeft);
+    }  else {
+      printf("  %-6s FAIL: %s\n", SENSOR_NAME[s], sw.failReason);
+    }
+  }
+  printf("SCAN %s: %.2f mm (%d sensors), center %.2f mm\n", name, result.width, result.sensorsUsed, result.center);
+  return result;
+}
+
+bool turnTableTo(double angleDeg) {
+   double targetDeg = angleDeg / 360.0*TABLE_MOTOR_DEG_PER_TURN;
+  if (!moveMotorToDeg(MotorTable, targetDeg, TABLE_SPEED_PCT)) {
+    printf("TABLE: jammed turning to %.0f deg\n", angleDeg);
+    return false;
+  }
+  wait(TABLE_SETTLE_MS, msec);
+  return true; 
+}
+struct SensorHeight {
+  bool foundRough = false;
+  double roughTop = 0;
+  double objLevel = 0,bgLevel=0;
+  bool ok=false;
+  double top = 0;
+  double height = 0;
+  const char* failReason = ""; 
+};
+
+struct HeightResult {
+  bool ok = false;
+  bool jammed = false;
+  double height = 0;
+  double scannedAtH = 0;
+  int sensorsUsed = 0;
+  const char* failReason = "not run";
+ SensorHeight sensor[NUM_SENSORS];
+} ;
+
+HeightResult measureHeight(ScanData &scan, WidthResult &width) {
+  HeightResult result;
+
+  double sum = 0;
+  int count = 0;
+  for(int s = 0; s < NUM_SENSORS; s++) {
+   if (width.sensor[s].ok) {
+      sum += (width.sensor[s].left+width.sensor[s].right) / 2;
+      count++;
+    }
+  }
+  if (count == 0) {
+    result.failReason = "no width";
+    return result;
+  }
+  result.scannedAtH = sum / count;
+  result.failReason = "";
+
+  scan.count = 0;
+  if (!moveAxisToMm('V', HEIGHT_SCAN_START_MM)) {
+    result.jammed  = true;
+    result.failReason = "moving V to height start";
+  } 
+  else if (!moveAxisToMm('H', result.scannedAtH)) {
+    result.jammed = true; 
+    result.failReason = "moving H to object middle";
+  } else if (!driveAndRecord(scan, MotorGroupV, 'V', HEIGHT_SCAN_END_MM)) {
+    result.jammed = true;
+    result.failReason = "V stalled during the height scan";
+   }
+  printScanCsv(scan, "HEIGHT");
+  if (result.jammed){
+    printf("HEIGHT: JAMMED while %s\n", result.failReason);
+    return result;
+  }
+
+  double from = 1e9, to =  -1e9;
+  printf("COARSE TOP (H at %.1f mm):\n", result.scannedAtH);
+  for (int s = 0; s < NUM_SENSORS; s++)
+  {
+    SensorHeight &sh = result.sensor[s];
+    sh.foundRough = findRoughTop(scan, s, sh.roughTop, sh.objLevel, sh.bgLevel, sh.failReason);
+    sh.ok = sh.foundRough;
+    if(sh.foundRough){
+      from = fmin (from, sh.roughTop - STEP_RANGE_MM);
+      to = fmax(to, sh.roughTop + STEP_RANGE_MM);
+      printf("  %-6s top at V %.1f mm\n", SENSOR_NAME[s], sh.roughTop);
+    } 
+    else {
+      printf("  %-6s FAIL: %s\n",SENSOR_NAME[s], sh.failReason);
+    }
+  }  
+  if (from > to) {
+    result.failReason = "no top found";
+    printf("HEIGHT: no sensor found the top\n");
+    return result;
+  }
+
+  from = fmax(from, HEIGHT_SCAN_START_MM+3);
+  to = fmin(to, HEIGHT_SCAN_END_MM); 
+  showTwoLines("Top edge...", "");
+  if (!stepAndRead(scan, 'V',from, to)){
+    result.jammed = true;
+    result.failReason = "V jammed refining";
+    return result;
+  }
+  printScanCsv(scan, "top");
+
+  float heights[NUM_SENSORS];
+  for (int s = 0; s<NUM_SENSORS; s++)
+  {
+    SensorHeight &sh= result.sensor[s];
+
+    if(sh.ok) {
+      double edge;
+      if(findExactEdge(scan, s, sh.objLevel, sh.bgLevel, edge, sh.failReason))
+      {
+        sh.top = edge;
+        sh.height = edge + SENSOR_HEIGHT_OFFSET_MM[s];
+        if (SENSOR_USE_FOR_HEIGHT[s]) {
+          heights[result.sensorsUsed++] = sh.height;
+        }
+      }
+      else {	
+        sh.ok=false;
+      }
+    }
+  }
+  if (result.sensorsUsed == 0) {
+    result.failReason = "refine failed";
+    printf("HEIGHT: refining failed for every sensor\n");
+    return result ;
+  }
+  result.height = median(heights, result.sensorsUsed);
+  result.ok = true;
+
+  printf("HEIGHT RESULT:\n");
+  for(int s = 0;s < NUM_SENSORS;s++) {
+    SensorHeight &sh = result.sensor[s];
+    if(sh.ok) {
+      printf("  %-6s top at V %.2f mm, height %.2f (coarse V %.1f)\n",
+                      SENSOR_NAME[s], sh.top, sh.height, sh.roughTop);
+    } else {
+      printf("  %-6s FAIL: %s\n", SENSOR_NAME[s], sh.failReason);
+    }
+  }
+  printf("HEIGHT: %.2f mm (%d sensors)\n", result.height, result.sensorsUsed);
+  return result;
+}
+
+void showResults(WidthResult &w, WidthResult &d, HeightResult &h, bool tableJammed){
+  Brain.Screen.clearScreen();
+  if (w.jammed || h.jammed || d.jammed || tableJammed) {
+    Brain.Screen.setCursor(1, 1);
+    Brain.Screen.print("Jammed");
+  }  else {
+    const char* label[3] = { "W", "D", "H" };
+    bool ok[3] = { w.ok, d.ok, h.ok };  
+   double mm[3] = { w.width, d.width, h.height };
+    for (int i = 0;i < 3; i++) {
+      Brain.Screen.setCursor (i+1, 1);
+      if(ok[i]) {
+        Brain.Screen.print("%s %6.1f mm", label[i], mm[i]);
+      }
+      else {
+        Brain.Screen.print("%s  failed", label[i]);
+      }
+    }
+  }
+  Brain.Screen.setCursor(5, 1);
+  Brain.Screen.print("Tap LED = off");
+}
+
+void shutDown(bool homed) {
+  showTwoLines("Shutting down...", "");
+  if (homed){
+    moveAxisToMm('V', 0);
+    moveAxisToMm('H', 0);
+    turnTableTo(0);  
+  }
+  MotorH.setStopping(coast);
+  MotorGroupV.setStopping(coast);
+  MotorTable.setStopping(coast);
+  MotorH.stop();
+  MotorGroupV.stop();
+  MotorTable.stop();
+  OpticalSens.setLight(ledState::off);
+  TouchLED.setColor(colorType::none);	
+
+  showTwoLines("Shut down.", "Safe to turn off");
+  printf("SHUT DOWN\n");
+  wait(1, seconds) ;
+  Brain.programStop(); 
+}
+
+
+void setupRobot() {
+  MotorH.setStopping(hold);	
+  MotorGroupV.setStopping(hold);
+  MotorTable.setStopping(hold);
+  MotorH.setMaxTorque(NORMAL_TORQUE_H, percent);
+  MotorGroupV.setMaxTorque (NORMAL_TORQUE_V,percent);
+   MotorTable.setMaxTorque(30, percent);
+
+  OpticalSens.setLight(ledState::on);
+  OpticalSens.setLightPower(100,percent);
+  wait(200, msec);
+}
+int main(){
+  vexcodeInit();
+  setupRobot();
+
+  showTwoLines("Tap LED = home", "");
+  TouchLED.setColor(white);
+  waitForTap();
+
+  static ScanData scan;
+
+  bool homed = false;
+  while (!homed) {  
+    homed = homeEverything();
+    Brain.Screen.setCursor(3, 1);
+    if (homed) {
+      TouchLED.setColor(green);
+      Brain.Screen.print("Place object,");
+      Brain.Screen.setCursor(4, 1);
+      Brain.Screen.print("tap LED = scan");
+    } else {
+      TouchLED.setColor(red);
+      Brain.Screen.print("Tap LED = retry");
+    }
+    waitForTap();
+   }
+
+  showTwoLines("Width scan...", "");
+  WidthResult width = measureWidth(scan, "WIDTH");
+  HeightResult height;
+  WidthResult depth;
+  depth.failReason = "not run"; 
+  bool tableJammed = false;  
+  if(width.ok) {
+    showTwoLines("Height scan...", "");
+    height = measureHeight(scan, width);  
+  }
+
+  if(width.ok && !height.jammed) {
+    showTwoLines("Turning table...", "");
+    tableJammed = !turnTableTo(90);  
+    if(!tableJammed) {
+      showTwoLines("Depth scan...", "");
+      depth = measureWidth(scan, "DEPTH");
+    }
+  }
+
+  printf("RESULT: W %.2f  D %.2f  H %.2f mm  (%s / %s / %s)\n",
+         width.width, depth.width, height.height,
+         width.ok ? "ok" : width.failReason,depth.ok ? "ok" : depth.failReason,
+         height.ok ? "ok" : height.failReason);
+  showResults(width, depth,height, tableJammed);
+  if (width.ok && depth.ok && height.ok) {
+    TouchLED.setColor(green);
+  }
+  else {
+    TouchLED.setColor(red);
+  }
+
+  bool jammed = width.jammed || height.jammed || depth.jammed || tableJammed;
+  waitForTap();
+  shutDown(!jammed) ;
+  return 0;
+}  
